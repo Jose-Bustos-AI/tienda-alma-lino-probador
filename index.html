@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alma Lino · Ropa de lino con probador en vivo</title>
+<meta name="description" content="Tienda de ejemplo de ropa de lino con probador virtual en vivo: eliges una prenda de la barra y te ves con ella puesta en la cámara. Hecha con código propio por Dania360.">
+<meta property="og:title" content="Alma Lino · Pruébatelo en vivo">
+<meta property="og:description" content="Entra en la tienda, elige una prenda de la barra y mírate con ella puesta, en vivo.">
+<meta property="og:image" content="https://almalino.dania360.com/img/fachada-m.webp">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f3ede4">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="img/fachada-v.webp" media="(orientation: portrait) and (max-width: 900px)">
+<link rel="preload" as="image" href="img/fachada.webp" media="(min-width: 901px)">
+<link rel="stylesheet" href="css/tienda.css?v=1">
+</head>
+<body>
+
+<!-- Entrada: la fachada de la tienda. Al entrar, la cámara cruza la puerta. -->
+<div id="entrada" class="entrada" role="dialog" aria-label="Entrada a la tienda">
+  <picture>
+    <source media="(orientation: portrait) and (max-width: 900px)" srcset="img/fachada-v.webp">
+    <source media="(max-width: 900px)" srcset="img/fachada-m.webp">
+    <img class="entrada-foto" src="img/fachada.webp" alt="Fachada encalada de la tienda Alma Lino con la puerta abierta" fetchpriority="high">
+  </picture>
+  <div class="entrada-texto">
+    <p class="etiqueta">Abierto · Probador en vivo</p>
+    <button class="btn btn-lleno btn-grande" type="button" id="entrar">Entrar en la tienda</button>
+    <p class="entrada-pista">o desliza para entrar</p>
+  </div>
+</div>
+
+<div class="aviso">Tienda de demostración: puedes probarte la ropa y comprar de prueba, no se cobra nada.</div>
+
+<header class="cabecera">
+  <a class="logo" href="#sala" aria-label="Alma Lino, inicio">ALMA LINO</a>
+  <nav class="menu" aria-label="Menú principal">
+    <a href="#sala">Probador</a>
+    <a href="#coleccion">Colección</a>
+    <a href="#como">Cómo funciona</a>
+  </nav>
+  <button class="cesta-btn" type="button" id="abrir-cesta" aria-label="Abrir la cesta">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>
+    <span class="cesta-num" id="cesta-num">0</span>
+  </button>
+</header>
+
+<main>
+  <!-- La sala: la portada es la propia tienda, con la barra de perchas -->
+  <section id="sala" class="sala" aria-labelledby="sala-titulo">
+    <picture>
+      <source media="(max-width: 900px)" srcset="img/interior-m.webp">
+      <img class="sala-fondo" src="img/interior.webp" alt="" aria-hidden="true">
+    </picture>
+    <div class="sala-luz" aria-hidden="true"></div>
+
+    <div class="barra" id="barra">
+      <div class="barra-cuerda izq" aria-hidden="true"></div>
+      <div class="barra-cuerda der" aria-hidden="true"></div>
+      <div class="barra-palo" aria-hidden="true"></div>
+      <div class="barra-pista" id="barra-pista" role="list" aria-label="Prendas para probarte"></div>
+    </div>
+
+    <div class="sala-texto">
+      <p class="etiqueta">Probador con IA en vivo</p>
+      <h1 id="sala-titulo">Coge una prenda de la barra y <em>mírate con ella puesta</em></h1>
+      <p class="sala-pista"><span class="mano" aria-hidden="true"></span>Toca una percha para descolgarla</p>
+    </div>
+
+    <!-- Prenda descolgada y su ficha -->
+    <div class="elegida" id="elegida" hidden>
+      <div class="elegida-velo" data-devolver></div>
+      <img class="elegida-img" id="elegida-img" alt="">
+      <aside class="elegida-ficha" aria-live="polite">
+        <button class="elegida-cerrar" type="button" data-devolver aria-label="Devolver a la barra">&times;</button>
+        <p class="etiqueta" id="el-tipo"></p>
+        <h2 id="el-nombre"></h2>
+        <p class="precio" id="el-precio"></p>
+        <p class="elegida-desc" id="el-desc"></p>
+        <div class="opciones" id="el-colores"></div>
+        <div class="opciones tallas" id="el-tallas" role="radiogroup" aria-label="Talla"></div>
+        <button class="btn btn-lleno btn-grande btn-probar" type="button" id="el-probar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          Pruébatelo en vivo
+        </button>
+        <button class="btn btn-claro" type="button" id="el-anadir">Añadir a la cesta</button>
+        <button class="enlace" type="button" data-devolver>Devolver a la barra</button>
+      </aside>
+    </div>
+  </section>
+
+  <section id="como" class="como">
+    <p class="etiqueta">Así funciona el probador</p>
+    <h2>Como en la tienda, pero desde tu móvil</h2>
+    <ol class="pasos">
+      <li><span>1</span><h3>Descuelga una prenda</h3><p>Elige en la barra la camisa, la blusa o el vestido que te guste.</p></li>
+      <li><span>2</span><h3>Abre el espejo</h3><p>Activas la cámara y en unos segundos te ves con la prenda puesta, moviéndote.</p></li>
+      <li><span>3</span><h3>Cambia y decide</h3><p>Prueba otras prendas sin salir del probador, haz una foto y elige tu talla.</p></li>
+    </ol>
+    <p class="como-nota">Cada prueba dura 15 segundos. No guardamos ni el vídeo ni las fotos.</p>
+  </section>
+
+  <section id="coleccion" class="coleccion" aria-labelledby="col-titulo">
+    <div class="col-cabeza">
+      <div>
+        <p class="etiqueta">Colección de verano</p>
+        <h2 id="col-titulo">Toda la colección</h2>
+      </div>
+      <div class="filtros" id="filtros" role="tablist" aria-label="Filtrar por tipo"></div>
+    </div>
+    <div class="rejilla" id="rejilla"></div>
+  </section>
+
+  <section class="historia">
+    <img src="img/productos/vestido.webp" alt="Vestido de lino en una calle encalada junto al mar" loading="lazy">
+    <div>
+      <p class="etiqueta">Alma Lino</p>
+      <h2>Lino de la costa, cosido en talleres pequeños</h2>
+      <p>Ropa de lino lavado a la piedra, pensada para el calor del Mediterráneo: prendas sueltas, frescas y que mejoran con cada lavado. Envío gratis a partir de 50 €.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="pie">
+  <p class="logo">ALMA LINO</p>
+  <p>Tienda de demostración. Fotos de producto y de la tienda creadas con IA a partir de las fotos reales de la marca.</p>
+  <p>Probador en vivo con Lucy, de Decart, a través de fal.ai. <a href="privacidad.html">Privacidad del probador</a></p>
+  <span>Hecha con código propio por <a href="https://tiendas.dania360.com/">Dania360</a>.</span>
+</footer>
+
+<!-- Ficha de producto -->
+<dialog class="ficha" id="ficha" aria-labelledby="fi-nombre">
+  <button class="ficha-cerrar" type="button" aria-label="Cerrar" data-cerrar-ficha>&times;</button>
+  <div class="ficha-foto"><img id="fi-img" alt=""></div>
+  <div class="ficha-texto">
+    <p class="etiqueta" id="fi-tipo"></p>
+    <h2 id="fi-nombre"></h2>
+    <p class="precio" id="fi-precio"></p>
+    <p id="fi-desc"></p>
+    <div class="opciones" id="fi-colores"></div>
+    <div class="opciones tallas" id="fi-tallas" role="radiogroup" aria-label="Talla"></div>
+    <button class="btn btn-lleno" type="button" id="fi-anadir">Añadir a la cesta</button>
+    <button class="btn btn-claro btn-probar" type="button" id="fi-probar" hidden>Pruébatelo en vivo</button>
+  </div>
+</dialog>
+
+<!-- Cesta -->
+<aside class="cesta" id="cesta" aria-label="Cesta" hidden>
+  <div class="cesta-velo" data-cerrar-cesta></div>
+  <div class="cesta-panel">
+    <div class="cesta-cabeza"><h2>Tu cesta</h2><button type="button" class="ficha-cerrar" data-cerrar-cesta aria-label="Cerrar la cesta">&times;</button></div>
+    <p class="cesta-envio" id="cesta-envio"></p>
+    <ul class="cesta-lista" id="cesta-lista"></ul>
+    <div class="cesta-pie">
+      <p class="cesta-total">Total <strong id="cesta-total">0,00 €</strong></p>
+      <button class="btn btn-lleno" type="button" id="pagar">Pagar</button>
+      <p class="cesta-nota" id="cesta-nota" hidden>Esto es una tienda de demostración: aquí iría el pago con tarjeta, Bizum o PayPal. No se ha cobrado nada.</p>
+    </div>
+  </div>
+</aside>
+
+<div id="probador" class="probador" role="dialog" aria-modal="true" aria-labelledby="pr-titulo" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/tienda.js?v=1"></script>
+</body>
+</html>
