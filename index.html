@@ -16,7 +16,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="img/fachada-v.webp" media="(orientation: portrait) and (max-width: 900px)">
 <link rel="preload" as="image" href="img/fachada.webp" media="(min-width: 901px)">
-<link rel="stylesheet" href="css/tienda.css?v=3">
+<link rel="preload" as="image" href="img/tienda.webp">
+<link rel="stylesheet" href="css/tienda.css?v=6">
 </head>
 <body>
 
@@ -52,24 +53,24 @@
 <main>
   <!-- La sala: la portada es la propia tienda, con la barra de perchas -->
   <section id="sala" class="sala" aria-labelledby="sala-titulo">
-    <picture>
-      <source media="(max-width: 900px)" srcset="img/interior-m.webp">
-      <img class="sala-fondo" src="img/interior.webp" alt="" aria-hidden="true">
-    </picture>
-    <div class="sala-luz" aria-hidden="true"></div>
-
-    <div class="barra" id="barra">
-      <div class="barra-cuerda izq" aria-hidden="true"></div>
-      <div class="barra-cuerda der" aria-hidden="true"></div>
-      <div class="barra-palo" aria-hidden="true"></div>
-      <div class="barra-pista" id="barra-pista" role="list" aria-label="Prendas para probarte"></div>
+    <div class="tienda" id="tienda">
+      <div class="panorama" id="panorama" role="list" aria-label="Zonas de la tienda">
+        <img class="panorama-fondo" src="img/tienda.webp" alt="" aria-hidden="true" draggable="false">
+      </div>
     </div>
+    <div class="sala-luz" aria-hidden="true"></div>
 
     <div class="sala-texto">
       <p class="etiqueta">Probador con IA</p>
-      <h1 id="sala-titulo">Coge una prenda de la barra y <em>mírate con ella puesta</em></h1>
+      <h1 id="sala-titulo">Pasea por la tienda y <em>pruébate lo que te guste</em></h1>
       <p class="sala-pista"><span class="mano" aria-hidden="true"></span>Toca una percha para descolgarla</p>
     </div>
+
+    <nav class="zonas-nav" aria-label="Zonas de la tienda">
+      <button type="button" class="zona-flecha" data-zona-paso="-1" aria-label="Zona anterior">&#8249;</button>
+      <div class="zonas-tabs" id="zonas-tabs" role="tablist"></div>
+      <button type="button" class="zona-flecha" data-zona-paso="1" aria-label="Zona siguiente">&#8250;</button>
+    </nav>
 
     <!-- Prenda descolgada y su ficha -->
     <div class="elegida" id="elegida" hidden>
@@ -166,6 +167,6 @@
 <div id="probador" class="probador" role="dialog" aria-modal="true" aria-labelledby="pr-titulo" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="js/tienda.js?v=4"></script>
+<script type="module" src="js/tienda.js?v=6"></script>
 </body>
 </html>

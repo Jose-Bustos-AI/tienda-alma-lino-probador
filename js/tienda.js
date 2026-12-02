@@ -1,5 +1,5 @@
 import { CATALOGO } from './catalogo.js';
-import { BARRA } from './config.js';
+import { BARRA, ZONAS, ESTANTE } from './config.js';
 import { iniciarProbador, abrirProbador } from './probador.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -93,47 +93,161 @@ function pintarOpciones(cont, valores, elegido, nombre, alElegir) {
   };
 }
 
-// ---------- La barra de perchas ----------
-const pista = $('#barra-pista');
-BARRA.forEach((b, i) => {
-  const p = producto(b.producto);
-  const el = document.createElement('div');
-  el.className = 'percha';
-  el.setAttribute('role', 'listitem');
-  el.style.setProperty('--i', i);
-  el.innerHTML = `<button type="button" aria-label="Descolgar ${b.corto}, ${b.tono}, ${euros(p.precio)}" data-id="${b.id}">
-      <img src="${b.percha}" alt="" draggable="false">
-    </button>
-    <span class="etiqueta-precio" aria-hidden="true"><b>${b.corto}</b>${euros(p.precio)}</span>`;
-  pista.appendChild(el);
+// ---------- La tienda: una pared con cuatro hornacinas, una por zona ----------
+const panorama = $('#panorama');
+const tienda = $('#tienda');
+const PANO = { w: 3136, h: 1344 };
+const K = PANO.h / PANO.w; // para pasar alto (% del alto) a ancho (% del ancho)
+// Proporción ancho / alto de cada imagen recortada
+const PROP = {
+  camisa: 0.655, blusa: 0.761, salvia: 0.659, top: 0.757, kimono: 0.566, camisero: 0.423,
+  'vestido-blanco': 0.39, 'vestido-arena': 0.38, mono: 0.312, 'pantalon-arena': 0.399, 'pantalon-negro': 0.454,
+  falda: 0.646, 'shorts-arena': 0.895, 'shorts-salvia': 0.852,
+  sombrero: 1.862, pendientes: 1.198, bolso: 1.054, panuelo: 1.44, capazo: 1.252, sandalias: 1.252,
+};
+const pct = (n) => `${n.toFixed(3)}%`;
+let zonaActual = -1;
+
+ZONAS.forEach((z, zi) => {
+  const cx = (z.x0 + z.x1) / 2;
+  const cartel = document.createElement('div');
+  cartel.className = 'zona-cartel';
+  cartel.style.left = pct(cx);
+  cartel.style.top = '8.6%';
+  cartel.textContent = z.nombre;
+  panorama.appendChild(cartel);
+
+  (z.barras || []).forEach((barra) => {
+    const izq = z.x0 - 1.8;
+    const der = z.x1 + 1.8;
+    const palo = document.createElement('div');
+    palo.className = 'barra-palo';
+    Object.assign(palo.style, { left: pct(izq - 0.4), width: pct(der - izq + 0.8), top: pct(barra.y - 0.45) });
+    panorama.appendChild(palo);
+    const n = barra.prendas.length;
+    barra.prendas.forEach((id, i) => {
+      const b = BARRA.find((x) => x.id === id);
+      const p = producto(b.producto);
+      const h = (barra.altos && barra.altos[id]) || barra.h;
+      const w = h * PROP[id] * K;
+      const c = izq + (der - izq) * (i + 0.5) / n;
+      const el = document.createElement('div');
+      el.className = 'percha';
+      el.setAttribute('role', 'listitem');
+      el.dataset.zona = zi;
+      el.style.setProperty('--i', i + zi * 3);
+      // El gancho queda un poco por encima de la barra, y la barra lo tapa por delante
+      Object.assign(el.style, { left: pct(c - w / 2), top: pct(barra.y - h * 0.055), width: pct(w), height: pct(h), zIndex: 2 + (i % 2) });
+      el.innerHTML = `<button type="button" aria-label="Descolgar ${b.corto}, ${b.tono}, ${euros(p.precio)}" data-id="${b.id}">
+          <img src="${b.percha}" alt="" draggable="false" loading="lazy">
+        </button>
+        <span class="etiqueta-precio" aria-hidden="true"><b>${b.corto}</b>${b.tono} · ${euros(p.precio)}</span>`;
+      panorama.appendChild(el);
+    });
+  });
+
+  (z.baldas || []).forEach((balda) => {
+    const tabla = document.createElement('div');
+    tabla.className = 'balda';
+    Object.assign(tabla.style, { left: pct(z.x0 + 0.4), width: pct(z.x1 - z.x0 - 0.8), top: pct(balda.y) });
+    panorama.appendChild(tabla);
+    const n = balda.cosas.length;
+    balda.cosas.forEach(([id, h], i) => {
+      const w = h * PROP[id] * K;
+      const c = z.x0 + (z.x1 - z.x0) * (i + 0.5) / n;
+      const p = producto(ESTANTE[id]);
+      const el = document.createElement('div');
+      el.className = 'cosa';
+      el.dataset.zona = zi;
+      Object.assign(el.style, { left: pct(c - w / 2), top: pct(balda.y - h + 0.3), width: pct(w), height: pct(h) });
+      el.innerHTML = `<button type="button" aria-label="Ver ${p.nombre}, ${euros(p.precio)}" data-ficha="${p.id}">
+          <img src="img/estante/${id}.webp" alt="" draggable="false" loading="lazy">
+        </button>
+        <span class="etiqueta-precio" aria-hidden="true"><b>${p.nombre.split(' ').slice(0, 2).join(' ')}</b>${euros(p.precio)}</span>`;
+      panorama.appendChild(el);
+    });
+  });
 });
 
-// En ordenador, el tamaño de las prendas se ajusta para que quepan todas en la barra, algo solapadas
-function medirBarra() {
-  if (innerWidth < 900) {
-    pista.style.removeProperty('--alto-percha');
-    pista.style.removeProperty('--solape');
-    return;
+// Pestañas de zonas
+$('#zonas-tabs').innerHTML = ZONAS.map((z, i) => `<button type="button" role="tab" data-zona="${i}">${z.nombre}</button>`).join('');
+
+// Cámara: encuadra una zona (i >= 0) o la tienda entera (i = -1)
+function encuadre(i, animar = true) {
+  const W = tienda.clientWidth;
+  const H = tienda.clientHeight;
+  if (!W || !H) return;
+  const baseW = H / K;
+  panorama.style.width = `${baseW}px`;
+  panorama.style.height = `${H}px`;
+  panorama.style.setProperty('--u', String(H / PANO.h));
+  let s = 1;
+  let cx = 50;
+  let cy = 50;
+  if (i >= 0) {
+    const z = ZONAS[i];
+    const bw = ((z.x1 - z.x0 + 7) / 100) * baseW;
+    const bh = 0.8 * H;
+    s = Math.max(1, Math.min((H * 0.97) / bh, (W * 0.96) / bw));
+    cx = (z.x0 + z.x1) / 2;
+    cy = 47;
+  } else {
+    s = Math.max(1, W / baseW);
   }
-  const imgs = [...pista.querySelectorAll('img')];
-  if (imgs.some((i) => !i.naturalWidth)) return;
-  const suma = imgs.reduce((s, i) => s + i.naturalWidth / i.naturalHeight, 0);
-  const solape = 0.13;
-  const alto = Math.min(innerHeight * 0.56, 640, $('#barra').clientWidth / (suma * (1 - 2 * solape)));
-  pista.style.setProperty('--alto-percha', `${Math.round(alto)}px`);
-  pista.style.setProperty('--solape', `${-Math.round(alto * (suma / imgs.length) * solape)}px`);
+  let tx = W / 2 - (cx / 100) * baseW * s;
+  let ty = H / 2 - (cy / 100) * H * s;
+  tx = Math.min(0, Math.max(W - baseW * s, tx));
+  ty = Math.min(0, Math.max(H - H * s, ty));
+  panorama.classList.toggle('sin-animar', !animar || sinMovimiento);
+  panorama.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+  zonaActual = i;
+  panorama.querySelectorAll('[data-zona]').forEach((el) => el.classList.toggle('lejos', i >= 0 && +el.dataset.zona !== i));
+  $('#zonas-tabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(+b.dataset.zona === i)));
+  const activa = $('#zonas-tabs').querySelector(`[data-zona="${i}"]`);
+  if (activa) activa.scrollIntoView({ inline: 'center', block: 'nearest', behavior: animar ? 'smooth' : 'auto' });
 }
-pista.querySelectorAll('img').forEach((i) => i.addEventListener('load', medirBarra));
-addEventListener('resize', medirBarra);
-medirBarra();
+function irAZona(i) {
+  if (elegida) return;
+  encuadre((i + ZONAS.length) % ZONAS.length);
+}
+$('#zonas-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-zona]'); if (b) irAZona(+b.dataset.zona); });
+document.querySelectorAll('[data-zona-paso]').forEach((b) => b.addEventListener('click', () => irAZona(Math.max(0, zonaActual) + +b.dataset.zonaPaso)));
+addEventListener('keydown', (e) => {
+  if (elegida || !$('#probador').hidden || $('#ficha').open) return;
+  if (e.target.closest && e.target.closest('input, select, textarea')) return;
+  if (e.key === 'ArrowRight') irAZona(Math.max(0, zonaActual) + 1);
+  if (e.key === 'ArrowLeft') irAZona(Math.max(0, zonaActual) - 1);
+});
+// Deslizar el dedo para cambiar de zona
+let arrastre = null;
+let arrastrado = false;
+tienda.addEventListener('pointerdown', (e) => { arrastre = { x: e.clientX, y: e.clientY }; arrastrado = false; });
+tienda.addEventListener('pointerup', (e) => {
+  if (!arrastre) return;
+  const dx = e.clientX - arrastre.x;
+  const dy = e.clientY - arrastre.y;
+  arrastre = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+    arrastrado = true;
+    irAZona(Math.max(0, zonaActual) + (dx < 0 ? 1 : -1));
+  }
+});
+addEventListener('resize', () => encuadre(zonaActual, false));
+encuadre(-1, false);
 
 // Balanceo al pasar por encima, como al rozar una percha
-pista.addEventListener('pointerover', (e) => {
+panorama.addEventListener('pointerover', (e) => {
   const per = e.target.closest('.percha');
   if (!per || sinMovimiento) return;
   per.classList.remove('roce');
   void per.offsetWidth;
   per.classList.add('roce');
+});
+// Complementos de la estantería: abren su ficha
+panorama.addEventListener('click', (e) => {
+  if (arrastrado) { arrastrado = false; return; }
+  const c = e.target.closest('[data-ficha]');
+  if (c) abrirFicha(c.dataset.ficha);
 });
 
 // ---------- Prenda descolgada ----------
@@ -174,7 +288,7 @@ function pintarFicha() {
 
 function cambiarElegida(id) {
   const b = BARRA.find((x) => x.id === id);
-  const boton = pista.querySelector(`[data-id="${id}"]`);
+  const boton = panorama.querySelector(`[data-id="${id}"]`);
   elegida.boton.closest('.percha').classList.remove('fuera');
   boton.closest('.percha').classList.add('fuera');
   elegida = { b, boton, talla: elegida.talla };
@@ -187,7 +301,7 @@ function cambiarElegida(id) {
 
 function descolgar(id) {
   const b = BARRA.find((x) => x.id === id);
-  const boton = pista.querySelector(`[data-id="${id}"]`);
+  const boton = panorama.querySelector(`[data-id="${id}"]`);
   const origen = boton.querySelector('img').getBoundingClientRect();
   elegida = { b, boton, talla: null };
   pintarFicha();
@@ -235,9 +349,14 @@ function devolver() {
   ], { duration: 620, easing: 'cubic-bezier(.5,0,.2,1)' }).onfinish = fin;
 }
 
-pista.addEventListener('click', (e) => {
+panorama.addEventListener('click', (e) => {
+  if (arrastrado) return;
   const b = e.target.closest('button[data-id]');
-  if (b && !elegida) descolgar(b.dataset.id);
+  if (!b || elegida) return;
+  const zona = +b.closest('.percha').dataset.zona;
+  // Si la prenda es de otra zona, primero se acerca a esa zona
+  if (zona !== zonaActual) { irAZona(zona); return; }
+  descolgar(b.dataset.id);
 });
 capa.addEventListener('click', (e) => { if (e.target.closest('[data-devolver]')) devolver(); });
 document.addEventListener('keydown', (e) => {
@@ -318,6 +437,8 @@ function entrar() {
     entrada.remove();
     $('#sala').classList.remove('llegando');
     $('#sala').classList.add('dentro');
+    encuadre(-1, false);
+    setTimeout(() => encuadre(0), sinMovimiento ? 0 : 700);
   }, sinMovimiento ? 0 : 1500);
 }
 let yaDentro = false;
@@ -325,6 +446,7 @@ try { yaDentro = sessionStorage.getItem('almalino-dentro') === '1'; } catch (e) 
 if (yaDentro || location.hash) {
   entrada.remove();
   $('#sala').classList.add('dentro');
+  encuadre(0, false);
 } else {
   document.documentElement.classList.add('sin-scroll');
   $('#entrar').addEventListener('click', entrar);

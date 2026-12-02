@@ -4,7 +4,7 @@
 //
 // Topes (variables de entorno opcionales):
 //   PROBADOR_FOTOS_DIA   fotos generadas al día en toda la tienda (por defecto 60, unos 4,5 $)
-//   PROBADOR_FOTOS_IP    fotos generadas al día por visitante (por defecto 12, dos rondas de 5 prendas y algo más)
+//   PROBADOR_FOTOS_IP    fotos generadas al día por visitante (por defecto 12)
 //   PROBADOR_APAGADO     "1" para cerrar el probador sin desplegar
 //   ORIGENES             dominios que pueden usarlo, separados por comas
 
@@ -15,6 +15,14 @@ const PRENDAS = {
   blusa: { ref: 'img/ref/blusa.jpg', categoria: 'tops' },
   top: { ref: 'img/ref/top.jpg', categoria: 'tops' },
   camisero: { ref: 'img/ref/camisero.jpg', categoria: 'one-pieces' },
+  'vestido-blanco': { ref: 'img/ref/vestido-blanco.jpg', categoria: 'one-pieces' },
+  'vestido-arena': { ref: 'img/ref/vestido-arena.jpg', categoria: 'one-pieces' },
+  mono: { ref: 'img/ref/mono.jpg', categoria: 'one-pieces' },
+  'shorts-arena': { ref: 'img/ref/shorts-arena.jpg', categoria: 'bottoms' },
+  'shorts-salvia': { ref: 'img/ref/shorts-salvia.jpg', categoria: 'bottoms' },
+  falda: { ref: 'img/ref/falda.jpg', categoria: 'bottoms' },
+  'pantalon-arena': { ref: 'img/ref/pantalon-arena.jpg', categoria: 'bottoms' },
+  'pantalon-negro': { ref: 'img/ref/pantalon-negro.jpg', categoria: 'bottoms' },
 };
 const SITIO = 'https://almalino.dania360.com/';
 const MAX_DIA = Number(process.env.PROBADOR_FOTOS_DIA || 60);

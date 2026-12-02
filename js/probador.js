@@ -36,7 +36,7 @@ function plantilla() {
         <ul class="pr-consejos">
           <li>Te haces una foto y te ves con la prenda puesta en unos segundos.</li>
           <li>Con esa misma foto puedes probarte todas las prendas de la barra.</li>
-          <li>Ponte de frente, con buena luz y que se te vea de la cintura para arriba.</li>
+          <li>Ponte de frente y con buena luz. Para vestidos, pantalones y faldas, mejor de cuerpo entero.</li>
         </ul>
         <p class="pr-legal">Para ponerte la prenda, tu foto se envía a fal.ai y a FASHN, que generan la imagen.
           Nosotros no guardamos ni tu foto ni el resultado: se quedan en tu dispositivo.
@@ -57,7 +57,7 @@ function plantilla() {
         <video class="pr-local" muted playsinline autoplay></video>
         <div class="pr-silueta" aria-hidden="true"></div>
         <div class="pr-cuenta" data-cuenta aria-live="assertive"></div>
-        <p class="pr-prenda-actual">Ponte de frente, a un metro y medio, con los brazos un poco separados</p>
+        <p class="pr-prenda-actual">Ponte de frente, con los brazos un poco separados (de cuerpo entero para vestidos y pantalones)</p>
       </div>
       <div class="pr-acciones">
         <button class="btn btn-lleno btn-grande" type="button" data-disparar>Hacer foto</button>
@@ -224,7 +224,7 @@ async function empezarFotos(dato) {
   paso('espejo');
   $('[data-base]').src = dato;
   const t0 = Date.now();
-  enFoto.forEach((p) => { resultados[p.id] = { estado: 'cargando', t0 }; });
+  resultados[actual] = { estado: 'cargando', t0 };
   pintarEspejo();
   // 1) La foto se sube una sola vez; 2) se piden a la vez todas las prendas, la elegida primero
   try {
@@ -235,11 +235,13 @@ async function empezarFotos(dato) {
     fotoCliente = d.url;
   } catch (e) {
     if (miRonda !== ronda) return;
-    enFoto.forEach((p) => { resultados[p.id] = { estado: 'error', mensaje: e.message }; });
+    resultados[actual] = { estado: 'error', mensaje: e.message };
     pintarEspejo();
     return;
   }
-  const orden = [actual, ...enFoto.map((p) => p.id).filter((id) => id !== actual)];
+  // Solo las prendas de la misma zona (camisas, vestidos o pantalones); las demás, al tocarlas
+  const zona = prenda(actual).zona;
+  const orden = [actual, ...enFoto.filter((p) => p.zona === zona && p.id !== actual).map((p) => p.id)];
   orden.forEach((id) => pedir(id, miRonda, t0));
 }
 
