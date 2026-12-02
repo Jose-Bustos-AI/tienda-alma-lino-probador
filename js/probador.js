@@ -246,7 +246,10 @@ async function empezar() {
     listo = true;
   } catch (e) {
     if (!camara && !sesion) return; // lo cerró el visitante o el tiempo de espera
-    const mensaje = errorToken || 'El probador no está disponible ahora. Inténtalo más tarde.';
+    const ocupado = /concurrent|limit/i.test(String(e && e.message));
+    const mensaje = errorToken || (ocupado
+      ? 'El probador está ocupado ahora mismo. Prueba otra vez en un minuto.'
+      : 'El probador no está disponible ahora. Inténtalo más tarde.');
     await apagar();
     paso('aviso');
     err.textContent = mensaje;
