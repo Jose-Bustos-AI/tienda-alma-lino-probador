@@ -1,22 +1,24 @@
-// Probador en vivo: la cámara del visitante pasa por Lucy (Decart, a través de fal) y vuelve con la prenda puesta.
-// Reglas de gasto: solo se conecta al pulsar "Abrir el espejo", se corta a los SEGUNDOS_PRUEBA,
-// y se apaga al cerrar, al cambiar de pestaña, al salir de la página o si se pierde la conexión.
-import { fal, lucyRealtime } from './vendor/fal-1.11.0.js';
-import { MODELO, SEGUNDOS_PRUEBA, ESPERA_MAXIMA, BARRA } from './config.js';
+// Probador de Alma Lino.
+// Modo foto (principal): el cliente se hace UNA foto y se ve con cada prenda. Al hacer la foto se piden
+// a la vez todas las prendas a /api/probar, así la primera tarda unos 10 s y las demás salen al momento.
+// Modo en vivo (extra, VIVO_ACTIVO en config.js): vídeo en directo con Lucy a través de fal.
+import { VIVO_ACTIVO, MODELO, SEGUNDOS_PRUEBA, ESPERA_MAXIMA, BARRA } from './config.js';
 
 let raiz, actual, alAnadir, buscarProducto;
-let sesion = null; // sesión de fal
 let camara = null; // MediaStream de la cámara
-let reloj = null; // intervalo de la cuenta atrás
-let esperaTimer = null;
-let quedan = SEGUNDOS_PRUEBA;
-let empezo = false;
-let listo = false; // la sesión con fal ya está negociada
-let errorToken = ''; // mensaje de nuestro servidor si no dio token (tope diario, apagado...)
-let ultimaFoto = null;
-const refsCache = new Map();
+let fotoCliente = null; // dataURL de la foto del cliente (solo en memoria)
+let resultados = {}; // id de prenda -> { estado: 'cargando' | 'listo' | 'error', url, mensaje, t0 }
+let barraTimer = null;
+let ronda = 0; // para descartar respuestas de una foto anterior
 
 const $ = (s) => raiz.querySelector(s);
+const prenda = (id) => BARRA.find((p) => p.id === id);
+const enFoto = BARRA.filter((p) => p.foto);
+const SEG_ESPERADOS = 11;
+
+function articulo(p) {
+  return /^(Top|Kimono|Vestido)/.test(p.corto) ? `el ${p.corto}` : `la ${p.corto}`;
+}
 
 function plantilla() {
   return `
@@ -29,297 +31,376 @@ function plantilla() {
     <section class="pr-paso pr-aviso" data-paso="aviso">
       <div class="pr-aviso-foto"><img alt="" data-foto></div>
       <div class="pr-aviso-texto">
-        <p class="etiqueta">Probador en vivo</p>
-        <h2 id="pr-titulo">Pruébate <span data-nombre></span> con tu cámara</h2>
+        <p class="etiqueta">Probador con IA</p>
+        <h2 id="pr-titulo">Pruébate <span data-nombre></span></h2>
         <ul class="pr-consejos">
-          <li>Ponte de frente, a un metro del móvil, con buena luz.</li>
-          <li>La prueba dura ${SEGUNDOS_PRUEBA} segundos y el espejo se apaga solo.</li>
-          <li>Puedes cambiar de prenda sin salir del probador.</li>
+          <li>Te haces una foto y te ves con la prenda puesta en unos segundos.</li>
+          <li>Con esa misma foto puedes probarte todas las prendas de la barra.</li>
+          <li>Ponte de frente, con buena luz y que se te vea de la cintura para arriba.</li>
         </ul>
-        <p class="pr-legal">Para verte con la prenda, la imagen de tu cámara se envía en directo a fal.ai y a Decart,
-          que generan el vídeo. No guardamos ni el vídeo ni las fotos: si haces una, se queda en tu dispositivo.
+        <p class="pr-legal">Para ponerte la prenda, tu foto se envía a fal.ai y a FASHN, que generan la imagen.
+          Nosotros no guardamos ni tu foto ni el resultado: se quedan en tu dispositivo.
           <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></p>
-        <label class="pr-acepto"><input type="checkbox" data-acepto> Acepto que se use mi cámara para esta prueba</label>
-        <button class="btn btn-lleno" type="button" data-empezar disabled>Abrir el espejo</button>
+        <label class="pr-acepto"><input type="checkbox" data-acepto> Acepto que se use mi foto para esta prueba</label>
+        <div class="pr-botones">
+          <button class="btn btn-lleno" type="button" data-camara disabled>Abrir la cámara</button>
+          <label class="btn btn-claro pr-subir" data-subir-label aria-disabled="true">Subir una foto
+            <input type="file" accept="image/*" data-subir disabled hidden></label>
+        </div>
+        ${VIVO_ACTIVO ? '<button class="enlace pr-vivo-btn" type="button" data-vivo disabled>Probar en vídeo en vivo (beta)</button>' : ''}
         <p class="pr-error" data-error role="alert"></p>
       </div>
     </section>
 
-    <section class="pr-paso pr-espejo" data-paso="espejo">
+    <section class="pr-paso pr-camara" data-paso="camara">
       <div class="pr-marco">
         <video class="pr-local" muted playsinline autoplay></video>
-        <video class="pr-salida" muted playsinline autoplay></video>
-        <div class="pr-estado" data-estado><span class="pr-punto"></span>Preparando el espejo…</div>
-        <div class="pr-reloj" aria-live="polite">
-          <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle class="pr-arco" cx="22" cy="22" r="19"/></svg>
-          <span data-segundos>${SEGUNDOS_PRUEBA}</span>
+        <div class="pr-silueta" aria-hidden="true"></div>
+        <div class="pr-cuenta" data-cuenta aria-live="assertive"></div>
+        <p class="pr-prenda-actual">Ponte de frente, a un metro y medio, con los brazos un poco separados</p>
+      </div>
+      <div class="pr-acciones">
+        <button class="btn btn-lleno btn-grande" type="button" data-disparar>Hacer foto</button>
+        <button class="btn btn-claro" type="button" data-volver-aviso>Atrás</button>
+      </div>
+    </section>
+
+    <section class="pr-paso pr-espejo" data-paso="espejo">
+      <div class="pr-marco pr-marco-foto">
+        <img class="pr-base" alt="" data-base>
+        <img class="pr-resultado" alt="" data-resultado>
+        <div class="pr-cargando" data-cargando>
+          <div class="pr-brillo" aria-hidden="true"></div>
+          <div class="pr-estado"><span class="pr-punto"></span><span data-texto-carga>Poniéndote la prenda…</span></div>
+          <div class="pr-progreso" aria-hidden="true"><span data-progreso></span></div>
         </div>
+        <button class="pr-antes" type="button" data-antes aria-label="Mantén pulsado para ver tu foto original">Antes</button>
         <p class="pr-prenda-actual" data-actual></p>
       </div>
       <div class="pr-mini" role="listbox" aria-label="Cambiar de prenda" data-mini></div>
       <div class="pr-acciones">
-        <button class="btn btn-claro" type="button" data-foto-btn>Hacer foto</button>
         <button class="btn btn-lleno" type="button" data-anadir>Añadir a la cesta</button>
+        <button class="btn btn-claro" type="button" data-guardar>Guardar foto</button>
+        <button class="btn btn-claro" type="button" data-repetir>Repetir foto</button>
       </div>
+      <p class="pr-error" data-error-espejo role="alert"></p>
     </section>
 
-    <section class="pr-paso pr-fin" data-paso="fin">
-      <p class="etiqueta">Fin de la prueba</p>
-      <h2>¿Qué tal te queda?</h2>
-      <img class="pr-foto-final" alt="Tu foto en el probador" data-foto-final hidden>
-      <p class="pr-fin-texto" data-fin-texto></p>
-      <div class="pr-acciones">
-        <button class="btn btn-lleno" type="button" data-anadir-fin>Añadir a la cesta</button>
-        <button class="btn btn-claro" type="button" data-volver>Volver a la tienda</button>
+    <section class="pr-paso pr-vivo" data-paso="vivo">
+      <div class="pr-marco">
+        <video class="pr-local" muted playsinline autoplay data-local-vivo></video>
+        <video class="pr-salida" muted playsinline autoplay></video>
+        <div class="pr-estado" data-estado-vivo><span class="pr-punto"></span><span>Preparando el espejo…</span></div>
+        <div class="pr-reloj" aria-live="polite">
+          <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle class="pr-arco" cx="22" cy="22" r="19"/></svg>
+          <span data-segundos>${SEGUNDOS_PRUEBA}</span>
+        </div>
       </div>
+      <div class="pr-acciones"><button class="btn btn-claro" type="button" data-salir-vivo>Salir del vídeo</button></div>
     </section>
   </div>`;
-}
-
-function prenda(id) {
-  return BARRA.find((p) => p.id === id);
 }
 
 function paso(nombre) {
   raiz.querySelectorAll('.pr-paso').forEach((s) => s.classList.toggle('activo', s.dataset.paso === nombre));
 }
 
-function pintarPrenda() {
-  const p = prenda(actual);
-  const prod = buscarProducto(p.producto);
-  $('[data-nombre]').textContent = `la ${p.corto}`.replace('la Top', 'el Top').replace('la Kimono', 'el Kimono').replace('la Vestido', 'el Vestido');
-  $('[data-foto]').src = p.percha;
-  $('[data-actual]').textContent = `${prod.nombre}${p.color ? ' · ' + p.color : ''}`;
-  raiz.querySelectorAll('.pr-mini button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === actual)));
-}
-
-async function aDataUri(url) {
-  if (refsCache.has(url)) return refsCache.get(url);
-  const blob = await (await fetch(url)).blob();
-  const uri = await new Promise((ok, mal) => {
-    const r = new FileReader();
-    r.onload = () => ok(r.result);
-    r.onerror = mal;
-    r.readAsDataURL(blob);
-  });
-  refsCache.set(url, uri);
-  return uri;
-}
-
-async function pedirToken(app) {
-  const r = await fetch('/api/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ app }),
-  });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.token) {
-    errorToken = d.mensaje || 'El probador no está disponible ahora.';
-    throw new Error(errorToken);
+// ---------- Cámara ----------
+async function abrirCamara() {
+  try {
+    camara = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 1280 } },
+      audio: false,
+    });
+    return true;
+  } catch (e) {
+    return false;
   }
-  return d.token;
 }
 
-function estado(texto, visible = true) {
-  const el = $('[data-estado]');
-  el.lastChild.textContent = texto;
-  el.classList.toggle('oculto', !visible);
+function cerrarCamara() {
+  if (camara) camara.getTracks().forEach((t) => t.stop());
+  camara = null;
+  raiz.querySelectorAll('video').forEach((v) => { v.srcObject = null; });
 }
 
-function pararReloj() {
-  clearInterval(reloj);
-  clearTimeout(esperaTimer);
-  reloj = null;
-  esperaTimer = null;
+// Recorta en vertical 3:4 y reduce a 768x1024 como mucho. Devuelve un dataURL JPEG.
+function aFoto(fuente, ancho, alto, espejo) {
+  const objetivo = 3 / 4;
+  let sw = ancho;
+  let sh = alto;
+  if (ancho / alto > objetivo) sw = alto * objetivo; else sh = ancho / objetivo;
+  const sx = (ancho - sw) / 2;
+  const sy = (alto - sh) / 2;
+  const escala = Math.min(1, 1024 / sh);
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw * escala);
+  c.height = Math.round(sh * escala);
+  const g = c.getContext('2d');
+  if (espejo) { g.translate(c.width, 0); g.scale(-1, 1); }
+  g.drawImage(fuente, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.86);
 }
 
-function arrancarReloj() {
-  if (reloj) return;
-  quedan = SEGUNDOS_PRUEBA;
-  const arco = $('.pr-arco');
-  const total = 2 * Math.PI * 19;
-  arco.style.strokeDasharray = total;
-  const pintar = () => {
-    $('[data-segundos]').textContent = quedan;
-    arco.style.strokeDashoffset = String(total * (1 - quedan / SEGUNDOS_PRUEBA));
-  };
-  pintar();
-  reloj = setInterval(() => {
-    quedan -= 1;
-    pintar();
-    if (quedan <= 0) terminar('tiempo');
+async function irACamara() {
+  const err = $('[data-error]');
+  err.textContent = '';
+  if (!(await abrirCamara())) {
+    err.textContent = 'No hemos podido abrir la cámara. Revisa el permiso del navegador o sube una foto.';
+    return;
+  }
+  paso('camara');
+  $('.pr-camara .pr-local').srcObject = camara;
+}
+
+function disparar() {
+  const v = $('.pr-camara .pr-local');
+  const boton = $('[data-disparar]');
+  const cuenta = $('[data-cuenta]');
+  boton.disabled = true;
+  let n = 3;
+  cuenta.textContent = n;
+  cuenta.classList.add('visible');
+  const t = setInterval(() => {
+    n -= 1;
+    if (n > 0) { cuenta.textContent = n; return; }
+    clearInterval(t);
+    cuenta.classList.remove('visible');
+    const m = $('.pr-camara .pr-marco');
+    m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash');
+    // Se guarda como se ve en el espejo (volteada), que es como la persona se reconoce
+    const dato = aFoto(v, v.videoWidth, v.videoHeight, true);
+    cerrarCamara();
+    boton.disabled = false;
+    empezarFotos(dato);
   }, 1000);
 }
 
-// Apaga todo: conexión con fal y cámara. Se puede llamar varias veces.
-async function apagar() {
-  pararReloj();
-  const s = sesion;
-  sesion = null;
-  if (s) {
-    try { await s.close(); } catch (e) { /* ya cerrada */ }
-  }
-  if (camara) {
-    camara.getTracks().forEach((t) => t.stop());
-    camara = null;
-  }
-  const loc = $('.pr-local');
-  const sal = $('.pr-salida');
-  if (loc) loc.srcObject = null;
-  if (sal) sal.srcObject = null;
-  raiz.classList.remove('en-vivo');
-}
-
-async function terminar(motivo) {
-  if (!sesion && !camara && motivo !== 'error') return;
-  capturar(false);
-  await apagar();
-  const textos = {
-    tiempo: 'Se acabaron los segundos de prueba. Si te gusta, elige tu talla y llévatela.',
-    conexion: 'Se ha cortado la conexión con el espejo. Puedes intentarlo otra vez más tarde.',
-    espera: 'El espejo ha tardado demasiado en responder y lo hemos apagado para no hacerte esperar.',
-    salida: 'Has salido de la página y hemos apagado el espejo y la cámara.',
+function subirFoto(e) {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    empezarFotos(aFoto(img, img.naturalWidth, img.naturalHeight, false));
+    URL.revokeObjectURL(img.src);
   };
-  $('[data-fin-texto]').textContent = textos[motivo] || '';
-  const img = $('[data-foto-final]');
-  if (ultimaFoto) {
-    img.src = ultimaFoto;
-    img.hidden = false;
-  } else {
-    img.hidden = true;
-  }
-  paso('fin');
+  img.onerror = () => { $('[data-error]').textContent = 'No hemos podido leer esa foto. Prueba con otra.'; };
+  img.src = URL.createObjectURL(f);
 }
 
-async function empezar() {
-  const err = $('[data-error]');
-  err.textContent = '';
-  $('[data-empezar]').disabled = true;
-  empezo = false;
-  listo = false;
-  errorToken = '';
-  ultimaFoto = null;
+// ---------- Fotos con la prenda ----------
+async function pedir(id, miRonda) {
+  resultados[id] = { estado: 'cargando', t0: Date.now() };
+  pintarMini();
+  if (id === actual) pintarEspejo();
   try {
-    camara = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false,
+    const r = await fetch('/api/probar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ foto: fotoCliente, prenda: id }),
     });
+    const d = await r.json().catch(() => ({}));
+    if (miRonda !== ronda) return;
+    if (!r.ok || !d.url) throw new Error(d.mensaje || 'No hemos podido ponerte la prenda. Prueba otra vez.');
+    // Precarga la imagen para que el cambio sea instantáneo
+    await new Promise((ok) => { const i = new Image(); i.onload = ok; i.onerror = ok; i.src = d.url; });
+    if (miRonda !== ronda) return;
+    resultados[id] = { estado: 'listo', url: d.url };
   } catch (e) {
-    err.textContent = 'No hemos podido abrir la cámara. Revisa el permiso del navegador y vuelve a intentarlo.';
-    $('[data-empezar]').disabled = false;
-    return;
+    if (miRonda !== ronda) return;
+    resultados[id] = { estado: 'error', mensaje: e.message };
   }
+  pintarMini();
+  if (id === actual) pintarEspejo();
+}
+
+function empezarFotos(dato) {
+  fotoCliente = dato;
+  resultados = {};
+  ronda += 1;
+  const miRonda = ronda;
+  if (!prenda(actual).foto) actual = enFoto[0].id;
   paso('espejo');
-  raiz.classList.add('en-vivo');
-  $('.pr-local').srcObject = camara;
-  $('.pr-salida').classList.remove('visible');
-  $('[data-segundos]').textContent = SEGUNDOS_PRUEBA;
-  estado('Preparando el espejo…');
+  $('[data-base]').src = dato;
+  pintarEspejo();
+  // Primero la prenda elegida y, a la vez, todas las demás
+  const orden = [actual, ...enFoto.map((p) => p.id).filter((id) => id !== actual)];
+  orden.forEach((id, i) => setTimeout(() => pedir(id, miRonda), i * 150));
+}
 
-  // Si en ESPERA_MAXIMA segundos no llega imagen, se corta para no pagar una sesión sin vídeo.
-  esperaTimer = setTimeout(() => {
-    if (!empezo) terminar('espera');
-  }, ESPERA_MAXIMA * 1000);
+function pintarMini() {
+  raiz.querySelectorAll('.pr-espejo .pr-mini button').forEach((b) => {
+    const r = resultados[b.dataset.id];
+    b.dataset.estado = r ? r.estado : '';
+    b.setAttribute('aria-selected', String(b.dataset.id === actual));
+  });
+}
 
-  try {
-    const p = prenda(actual);
-    const ref = await aDataUri(p.ref);
-    if (!camara) return; // se cerró mientras tanto
-    sesion = fal.realtime.open(lucyRealtime({ endpoints: [MODELO] }), {
-      endpointId: MODELO,
-      input: { prompt: p.prompt, reference_image_url: ref },
-      localStream: camara,
-      tokenProvider: pedirToken,
-      negotiationTimeoutMs: ESPERA_MAXIMA * 1000,
-      onMedia: (stream) => {
-        const v = $('.pr-salida');
-        v.srcObject = stream;
-        v.play().catch(() => {});
-      },
-      onState: (st) => {
-        // Antes de negociar, los fallos los recoge el catch de abajo
-        if ((st === 'failed' || st === 'closed') && sesion && listo) terminar(empezo ? 'conexion' : 'espera');
-      },
-      onError: (e) => console.warn('probador', e),
-    });
-    await sesion.ready;
-    listo = true;
-  } catch (e) {
-    if (!camara && !sesion) return; // lo cerró el visitante o el tiempo de espera
-    const ocupado = /concurrent|limit/i.test(String(e && e.message));
-    const mensaje = errorToken || (ocupado
-      ? 'El probador está ocupado ahora mismo. Prueba otra vez en un minuto.'
-      : 'El probador no está disponible ahora. Inténtalo más tarde.');
-    await apagar();
-    paso('aviso');
-    err.textContent = mensaje;
-    $('[data-empezar]').disabled = !$('[data-acepto]').checked;
+function pintarEspejo() {
+  const p = prenda(actual);
+  const prod = buscarProducto(p.producto);
+  const r = resultados[actual] || { estado: 'cargando', t0: Date.now() };
+  $('[data-actual]').textContent = `${prod.nombre}${p.color ? ' · ' + p.color : ''}`;
+  $('[data-error-espejo]').textContent = '';
+  const res = $('[data-resultado]');
+  const carga = $('[data-cargando]');
+  clearInterval(barraTimer);
+  if (r.estado === 'listo') {
+    if (res.getAttribute('src') !== r.url) {
+      res.classList.remove('visible');
+      res.src = r.url;
+      requestAnimationFrame(() => requestAnimationFrame(() => res.classList.add('visible')));
+    } else {
+      res.classList.add('visible');
+    }
+    carga.classList.remove('visible');
+    $('[data-antes]').hidden = false;
+  } else {
+    res.classList.remove('visible');
+    $('[data-antes]').hidden = true;
+    if (r.estado === 'error') {
+      carga.classList.remove('visible');
+      $('[data-error-espejo]').textContent = r.mensaje;
+    } else {
+      carga.classList.add('visible');
+      $('[data-texto-carga]').textContent = `Poniéndote ${articulo(p)}…`;
+      const barra = $('[data-progreso]');
+      const pinta = () => {
+        const s = (Date.now() - (r.t0 || Date.now())) / 1000;
+        // Avanza rápido al principio y frena cerca del final, sin llegar al 100 %
+        barra.style.width = `${Math.min(96, (1 - Math.exp(-s / (SEG_ESPERADOS / 2.2))) * 100)}%`;
+      };
+      pinta();
+      barraTimer = setInterval(pinta, 200);
+    }
   }
+  pintarMini();
 }
 
 function cambiarPrenda(id) {
   if (id === actual) return;
   actual = id;
-  pintarPrenda();
-  const p = prenda(id);
-  if (sesion) {
-    // Misma conexión y mismo reloj: solo cambia la referencia.
-    estado('Cambiando de prenda…');
-    aDataUri(p.ref).then((ref) => {
-      if (sesion) sesion.send({ prompt: p.prompt, reference_image_url: ref });
-      setTimeout(() => estado('', false), 1800);
-    });
-  }
+  if (!resultados[id] && fotoCliente) pedir(id, ronda);
+  pintarEspejo();
 }
 
-// Saca un fotograma del espejo. Si descargar es true, lo guarda en el dispositivo.
-function capturar(descargar) {
-  const v = $('.pr-salida');
-  if (!v || !v.videoWidth) return null;
-  const c = document.createElement('canvas');
-  c.width = v.videoWidth;
-  c.height = v.videoHeight;
-  const g = c.getContext('2d');
-  g.translate(c.width, 0);
-  g.scale(-1, 1);
-  g.drawImage(v, 0, 0);
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = 'rgba(255,255,255,.85)';
-  g.font = `${Math.round(c.height / 26)}px Georgia, serif`;
-  g.fillText('ALMA LINO · probador', Math.round(c.width / 30), c.height - Math.round(c.height / 30));
-  ultimaFoto = c.toDataURL('image/jpeg', 0.9);
-  if (descargar) {
+async function guardar() {
+  const r = resultados[actual];
+  if (!r || r.estado !== 'listo') return;
+  const nombre = `alma-lino-${actual}.jpg`;
+  try {
+    const blob = await (await fetch(r.url)).blob();
+    const u = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = ultimaFoto;
-    a.download = `alma-lino-${actual}.jpg`;
-    a.click();
+    a.href = u; a.download = nombre; a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 4000);
+  } catch (e) {
+    window.open(r.url, '_blank', 'noopener');
   }
-  return ultimaFoto;
 }
 
-function anadir() {
+// ---------- Modo en vivo (Lucy) ----------
+let sesion = null;
+let reloj = null;
+async function abrirVivo() {
+  const err = $('[data-error]');
+  err.textContent = '';
+  if (!(await abrirCamara())) { err.textContent = 'No hemos podido abrir la cámara.'; return; }
+  paso('vivo');
+  $('[data-local-vivo]').srcObject = camara;
   const p = prenda(actual);
-  alAnadir(p.producto, p.color);
+  const salir = (mensaje) => { cerrarVivo(); paso('aviso'); if (mensaje) err.textContent = mensaje; };
+  const corte = setTimeout(() => salir('El vídeo en vivo no responde ahora. Prueba con una foto.'), ESPERA_MAXIMA * 1000);
+  try {
+    const { fal, lucyRealtime } = await import('./vendor/fal-1.11.0.js');
+    const blob = await (await fetch(p.ref)).blob();
+    const ref = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(blob); });
+    sesion = fal.realtime.open(lucyRealtime({ endpoints: [MODELO] }), {
+      endpointId: MODELO,
+      input: { prompt: p.prompt, reference_image_url: ref },
+      localStream: camara,
+      tokenProvider: async (app) => {
+        const r = await fetch('/api/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.token) throw new Error(d.mensaje || 'no disponible');
+        return d.token;
+      },
+      negotiationTimeoutMs: ESPERA_MAXIMA * 1000,
+      onMedia: (stream) => {
+        const v = $('.pr-salida');
+        v.srcObject = stream;
+        v.play().catch(() => {});
+        v.onplaying = () => {
+          clearTimeout(corte);
+          v.classList.add('visible');
+          $('[data-estado-vivo]').classList.add('oculto');
+          let quedan = SEGUNDOS_PRUEBA;
+          reloj = setInterval(() => {
+            quedan -= 1;
+            $('[data-segundos]').textContent = quedan;
+            if (quedan <= 0) salir('');
+          }, 1000);
+        };
+      },
+    });
+    await sesion.ready;
+  } catch (e) {
+    clearTimeout(corte);
+    salir('El vídeo en vivo no está disponible ahora. Prueba con una foto.');
+  }
+}
+function cerrarVivo() {
+  clearInterval(reloj);
+  const s = sesion;
+  sesion = null;
+  if (s) s.close().catch(() => {});
+  cerrarCamara();
+  const v = raiz && raiz.querySelector('.pr-salida');
+  if (v) v.classList.remove('visible');
+}
+
+// ---------- Abrir y cerrar ----------
+function apagarTodo() {
+  cerrarVivo();
+  cerrarCamara();
+  clearInterval(barraTimer);
 }
 
 export async function cerrarProbador() {
   if (!raiz || raiz.hidden) return;
-  await apagar();
+  apagarTodo();
+  // La foto y los resultados se borran al salir: no se guarda nada
+  fotoCliente = null;
+  resultados = {};
+  ronda += 1;
   raiz.classList.remove('abierto');
   document.documentElement.classList.remove('sin-scroll');
-  setTimeout(() => { raiz.hidden = true; }, 700);
+  setTimeout(() => { raiz.hidden = true; }, 500);
 }
 
 export function abrirProbador(id) {
   actual = id || BARRA[0].id;
-  pintarPrenda();
-  paso('aviso');
-  $('[data-error]').textContent = '';
-  $('[data-empezar]').disabled = !$('[data-acepto]').checked;
+  const p = prenda(actual);
+  $('[data-nombre]').textContent = articulo(p);
+  $('[data-foto]').src = p.percha;
+  $('[data-error]').textContent = p.foto ? '' : '';
+  if (!p.foto) $('[data-error]').textContent = `${articulo(p).replace(/^./, (c) => c.toUpperCase())} todavía no se puede probar en foto. Te enseñaremos el resto de prendas de la barra.`;
+  const ok = $('[data-acepto]').checked;
+  activarBotones(ok);
+  paso(fotoCliente ? 'espejo' : 'aviso');
+  if (fotoCliente) pintarEspejo();
   raiz.hidden = false;
   document.documentElement.classList.add('sin-scroll');
   requestAnimationFrame(() => requestAnimationFrame(() => raiz.classList.add('abierto')));
-  setTimeout(() => $('[data-acepto]').focus(), 900);
+}
+
+function activarBotones(ok) {
+  $('[data-camara]').disabled = !ok;
+  $('[data-subir]').disabled = !ok;
+  $('[data-subir-label]').setAttribute('aria-disabled', String(!ok));
+  const vivo = $('[data-vivo]');
+  if (vivo) vivo.disabled = !ok;
 }
 
 export function iniciarProbador(opciones) {
@@ -328,42 +409,38 @@ export function iniciarProbador(opciones) {
   raiz = document.getElementById('probador');
   raiz.innerHTML = plantilla();
 
-  $('[data-mini]').innerHTML = BARRA.map((p) => `
+  $('.pr-espejo [data-mini]').innerHTML = enFoto.map((p) => `
     <button type="button" role="option" data-id="${p.id}" aria-label="${p.corto}, ${p.tono}">
-      <img src="${p.percha}" alt="" loading="lazy">
+      <img src="${p.percha}" alt="" loading="lazy"><span class="pr-mini-estado" aria-hidden="true"></span>
     </button>`).join('');
 
-  $('[data-acepto]').addEventListener('change', (e) => { $('[data-empezar]').disabled = !e.target.checked; });
-  $('[data-empezar]').addEventListener('click', empezar);
-  $('[data-mini]').addEventListener('click', (e) => {
+  $('[data-acepto]').addEventListener('change', (e) => activarBotones(e.target.checked));
+  $('[data-camara]').addEventListener('click', irACamara);
+  $('[data-subir]').addEventListener('change', subirFoto);
+  $('[data-disparar]').addEventListener('click', disparar);
+  $('[data-volver-aviso]').addEventListener('click', () => { cerrarCamara(); paso('aviso'); });
+  $('.pr-espejo [data-mini]').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b) cambiarPrenda(b.dataset.id);
   });
-  $('[data-foto-btn]').addEventListener('click', () => {
-    if (capturar(true)) {
-      const m = $('.pr-marco');
-      m.classList.remove('flash');
-      void m.offsetWidth;
-      m.classList.add('flash');
-    }
-  });
-  $('[data-anadir]').addEventListener('click', anadir);
-  $('[data-anadir-fin]').addEventListener('click', async () => { anadir(); await cerrarProbador(); });
-  $('[data-volver]').addEventListener('click', cerrarProbador);
+  $('[data-anadir]').addEventListener('click', () => { const p = prenda(actual); alAnadir(p.producto, p.color); });
+  $('[data-guardar]').addEventListener('click', guardar);
+  $('[data-repetir]').addEventListener('click', () => { fotoCliente = null; resultados = {}; ronda += 1; irACamara(); });
+  const antes = $('[data-antes]');
+  const ver = (si) => $('[data-resultado]').classList.toggle('oculta', si);
+  antes.addEventListener('pointerdown', () => ver(true));
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => antes.addEventListener(ev, () => ver(false)));
+  if (VIVO_ACTIVO) $('[data-vivo]').addEventListener('click', abrirVivo);
+  $('[data-salir-vivo]').addEventListener('click', () => { cerrarVivo(); paso('aviso'); });
   $('.pr-cerrar').addEventListener('click', cerrarProbador);
 
-  $('.pr-salida').addEventListener('playing', () => {
-    if (empezo || !sesion) return;
-    empezo = true;
-    clearTimeout(esperaTimer);
-    $('.pr-salida').classList.add('visible');
-    estado('', false);
-    arrancarReloj();
-  });
-
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !raiz.hidden) cerrarProbador(); });
-  // Apagado inmediato si el visitante se va: no se paga ni un segundo de más.
-  document.addEventListener('visibilitychange', () => { if (document.hidden && (sesion || camara)) terminar('salida'); });
-  window.addEventListener('pagehide', () => { apagar(); });
-  window.addEventListener('beforeunload', () => { apagar(); });
+  // Si el visitante se va de la pestaña, se apagan la cámara y el vídeo en vivo al momento
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    const enCamara = $('.pr-camara').classList.contains('activo') || $('.pr-vivo').classList.contains('activo');
+    apagarTodo();
+    if (enCamara) paso('aviso');
+  });
+  window.addEventListener('pagehide', apagarTodo);
 }

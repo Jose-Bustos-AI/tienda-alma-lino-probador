@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Alma Lino · Ropa de lino con probador en vivo</title>
-<meta name="description" content="Tienda de ejemplo de ropa de lino con probador virtual en vivo: eliges una prenda de la barra y te ves con ella puesta en la cámara. Hecha con código propio por Dania360.">
-<meta property="og:title" content="Alma Lino · Pruébatelo en vivo">
-<meta property="og:description" content="Entra en la tienda, elige una prenda de la barra y mírate con ella puesta, en vivo.">
+<title>Alma Lino · Ropa de lino con probador con IA</title>
+<meta name="description" content="Tienda de ejemplo de ropa de lino con probador virtual con IA: eliges una prenda de la barra y te ves con ella puesta en tu foto. Hecha con código propio por Dania360.">
+<meta property="og:title" content="Alma Lino · Pruébatelo con IA">
+<meta property="og:description" content="Entra en la tienda, elige una prenda de la barra y mírate con ella puesta.">
 <meta property="og:image" content="https://almalino.dania360.com/img/fachada-m.webp">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#f3ede4">
@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="img/fachada-v.webp" media="(orientation: portrait) and (max-width: 900px)">
 <link rel="preload" as="image" href="img/fachada.webp" media="(min-width: 901px)">
-<link rel="stylesheet" href="css/tienda.css?v=2">
+<link rel="stylesheet" href="css/tienda.css?v=3">
 </head>
 <body>
 
@@ -28,7 +28,7 @@
     <img class="entrada-foto" src="img/fachada.webp" alt="Fachada encalada de la tienda Alma Lino con la puerta abierta" fetchpriority="high">
   </picture>
   <div class="entrada-texto">
-    <p class="etiqueta">Abierto · Probador en vivo</p>
+    <p class="etiqueta">Abierto · Probador con IA</p>
     <button class="btn btn-lleno btn-grande" type="button" id="entrar">Entrar en la tienda</button>
     <p class="entrada-pista">o desliza para entrar</p>
   </div>
@@ -66,7 +66,7 @@
     </div>
 
     <div class="sala-texto">
-      <p class="etiqueta">Probador con IA en vivo</p>
+      <p class="etiqueta">Probador con IA</p>
       <h1 id="sala-titulo">Coge una prenda de la barra y <em>mírate con ella puesta</em></h1>
       <p class="sala-pista"><span class="mano" aria-hidden="true"></span>Toca una percha para descolgarla</p>
     </div>
@@ -85,7 +85,7 @@
         <div class="opciones tallas" id="el-tallas" role="radiogroup" aria-label="Talla"></div>
         <button class="btn btn-lleno btn-grande btn-probar" type="button" id="el-probar">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-          Pruébatelo en vivo
+          Pruébatelo
         </button>
         <button class="btn btn-claro" type="button" id="el-anadir">Añadir a la cesta</button>
         <button class="enlace" type="button" data-devolver>Devolver a la barra</button>
@@ -98,10 +98,10 @@
     <h2>Como en la tienda, pero desde tu móvil</h2>
     <ol class="pasos">
       <li><span>1</span><h3>Descuelga una prenda</h3><p>Elige en la barra la camisa, la blusa o el vestido que te guste.</p></li>
-      <li><span>2</span><h3>Abre el espejo</h3><p>Activas la cámara y en unos segundos te ves con la prenda puesta, moviéndote.</p></li>
-      <li><span>3</span><h3>Cambia y decide</h3><p>Prueba otras prendas sin salir del probador, haz una foto y elige tu talla.</p></li>
+      <li><span>2</span><h3>Hazte una foto</h3><p>Con la cámara del móvil o subiendo una foto, y en unos segundos te ves con la prenda puesta.</p></li>
+      <li><span>3</span><h3>Cambia y decide</h3><p>Con la misma foto te pruebas todas las prendas de la barra, guardas la que más te guste y eliges tu talla.</p></li>
     </ol>
-    <p class="como-nota">Cada prueba dura 15 segundos. No guardamos ni el vídeo ni las fotos.</p>
+    <p class="como-nota">No guardamos tu foto ni los resultados: se quedan en tu dispositivo.</p>
   </section>
 
   <section id="coleccion" class="coleccion" aria-labelledby="col-titulo">
@@ -128,7 +128,7 @@
 <footer class="pie">
   <p class="logo">ALMA LINO</p>
   <p>Tienda de demostración. Fotos de producto y de la tienda creadas con IA a partir de las fotos reales de la marca.</p>
-  <p>Probador en vivo con Lucy, de Decart, a través de fal.ai. <a href="privacidad.html">Privacidad del probador</a></p>
+  <p>Probador con IA de FASHN a través de fal.ai. <a href="privacidad.html">Privacidad del probador</a></p>
   <span>Hecha con código propio por <a href="https://tiendas.dania360.com/">Dania360</a>.</span>
 </footer>
 
@@ -144,7 +144,7 @@
     <div class="opciones" id="fi-colores"></div>
     <div class="opciones tallas" id="fi-tallas" role="radiogroup" aria-label="Talla"></div>
     <button class="btn btn-lleno" type="button" id="fi-anadir">Añadir a la cesta</button>
-    <button class="btn btn-claro btn-probar" type="button" id="fi-probar" hidden>Pruébatelo en vivo</button>
+    <button class="btn btn-claro btn-probar" type="button" id="fi-probar" hidden>Pruébatelo</button>
   </div>
 </dialog>
 
@@ -166,6 +166,6 @@
 <div id="probador" class="probador" role="dialog" aria-modal="true" aria-labelledby="pr-titulo" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="js/tienda.js?v=2"></script>
+<script type="module" src="js/tienda.js?v=3"></script>
 </body>
 </html>

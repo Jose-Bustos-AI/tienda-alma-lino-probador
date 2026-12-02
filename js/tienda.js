@@ -259,13 +259,13 @@ const GRUPOS = [
   ['Pantalones y faldas', (p) => p.tipo === 'Pantalones' || p.tipo === 'Faldas'],
   ['Complementos', (p) => ['Bolsos', 'Calzado', 'Complementos', 'Joyas'].includes(p.tipo)],
 ];
-const enBarra = (id) => BARRA.find((b) => b.producto === id);
+const enBarra = (id) => BARRA.find((b) => b.producto === id && b.foto);
 function pintarRejilla(i) {
   $('#filtros').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-selected', String(i === j)));
   $('#rejilla').innerHTML = CATALOGO.filter(GRUPOS[i][1]).map((p) => `
     <article class="tarjeta">
       <button type="button" data-ficha="${p.id}" aria-label="Ver ${p.nombre}">
-        <span class="tarjeta-foto"><img src="${p.fotos[0]}" alt="" loading="lazy">${enBarra(p.id) ? '<span class="sello">Pruébatelo en vivo</span>' : ''}</span>
+        <span class="tarjeta-foto"><img src="${p.fotos[0]}" alt="" loading="lazy">${enBarra(p.id) ? '<span class="sello">Pruébatelo con IA</span>' : ''}</span>
         <span class="tarjeta-nombre">${p.nombre}</span>
         <span class="precio">${euros(p.precio)}${p.antes ? ` <s>${euros(p.antes)}</s>` : ''}</span>
       </button>
