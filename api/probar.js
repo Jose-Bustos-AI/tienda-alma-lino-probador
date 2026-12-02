@@ -81,7 +81,7 @@ export default async function handler(req, res) {
         garment_image: SITIO + p.ref,
         category: p.categoria,
         mode: 'balanced',
-        garment_photo_type: 'flat-lay',
+        garment_photo_type: 'auto',
         output_format: 'jpeg',
         moderation_level: 'permissive',
         num_samples: 1,
