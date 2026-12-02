@@ -55,7 +55,8 @@ export default async function handler(req, res) {
   const { foto, prenda } = req.body || {};
   const p = PRENDAS[prenda];
   if (!p) return res.status(400).json({ error: 'prenda' });
-  if (typeof foto !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(foto) || foto.length > 3_000_000) {
+  // La foto llega como enlace del almacén de fal (la sube antes api/foto.js)
+  if (typeof foto !== 'string' || !/^https:\/\/v3b?\.fal\.media\/files\/[\w\-./]+$/.test(foto)) {
     return res.status(400).json({ error: 'foto', mensaje: 'La foto no es válida. Hazla otra vez.' });
   }
 

@@ -190,8 +190,8 @@ function subirFoto(e) {
 }
 
 // ---------- Fotos con la prenda ----------
-async function pedir(id, miRonda) {
-  resultados[id] = { estado: 'cargando', t0: Date.now() };
+async function pedir(id, miRonda, t0 = Date.now()) {
+  resultados[id] = { estado: 'cargando', t0 };
   pintarMini();
   if (id === actual) pintarEspejo();
   try {
@@ -215,18 +215,32 @@ async function pedir(id, miRonda) {
   if (id === actual) pintarEspejo();
 }
 
-function empezarFotos(dato) {
-  fotoCliente = dato;
+async function empezarFotos(dato) {
+  fotoCliente = null;
   resultados = {};
   ronda += 1;
   const miRonda = ronda;
   if (!prenda(actual).foto) actual = enFoto[0].id;
   paso('espejo');
   $('[data-base]').src = dato;
+  const t0 = Date.now();
+  enFoto.forEach((p) => { resultados[p.id] = { estado: 'cargando', t0 }; });
   pintarEspejo();
-  // Primero la prenda elegida y, a la vez, todas las demás
+  // 1) La foto se sube una sola vez; 2) se piden a la vez todas las prendas, la elegida primero
+  try {
+    const r = await fetch('/api/foto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ foto: dato }) });
+    const d = await r.json().catch(() => ({}));
+    if (miRonda !== ronda) return;
+    if (!r.ok || !d.url) throw new Error(d.mensaje || 'No hemos podido subir la foto. Inténtalo otra vez.');
+    fotoCliente = d.url;
+  } catch (e) {
+    if (miRonda !== ronda) return;
+    enFoto.forEach((p) => { resultados[p.id] = { estado: 'error', mensaje: e.message }; });
+    pintarEspejo();
+    return;
+  }
   const orden = [actual, ...enFoto.map((p) => p.id).filter((id) => id !== actual)];
-  orden.forEach((id, i) => setTimeout(() => pedir(id, miRonda), i * 150));
+  orden.forEach((id) => pedir(id, miRonda, t0));
 }
 
 function pintarMini() {
@@ -281,7 +295,7 @@ function pintarEspejo() {
 function cambiarPrenda(id) {
   if (id === actual) return;
   actual = id;
-  if (!resultados[id] && fotoCliente) pedir(id, ronda);
+  if ((!resultados[id] || resultados[id].estado === 'error') && fotoCliente) pedir(id, ronda);
   pintarEspejo();
 }
 
