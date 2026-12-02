@@ -71,9 +71,11 @@ export default async function handler(req, res) {
 
   const t0 = Date.now();
   try {
-    const r = await fetch(`https://fal.run/${MODELO}`, {
+    const cab = { Authorization: `Key ${process.env.FAL_KEY}`, 'Content-Type': 'application/json' };
+    // Por la cola de fal empieza antes que con la llamada directa (fal.run)
+    const envio = await fetch(`https://queue.fal.run/${MODELO}`, {
       method: 'POST',
-      headers: { Authorization: `Key ${process.env.FAL_KEY}`, 'Content-Type': 'application/json' },
+      headers: cab,
       body: JSON.stringify({
         model_image: foto,
         garment_image: SITIO + p.ref,
@@ -85,6 +87,17 @@ export default async function handler(req, res) {
         num_samples: 1,
       }),
     });
+    const cola = await envio.json().catch(() => ({}));
+    if (!envio.ok || !cola.status_url) throw new Error(`cola ${envio.status} ${JSON.stringify(cola).slice(0, 200)}`);
+    let estado = '';
+    while (Date.now() - t0 < 55000) {
+      await new Promise((ok) => setTimeout(ok, 350));
+      const st = await fetch(cola.status_url, { headers: cab }).then((x) => x.json()).catch(() => ({}));
+      estado = st.status;
+      if (estado === 'COMPLETED') break;
+    }
+    if (estado !== 'COMPLETED') throw new Error('tiempo agotado');
+    const r = await fetch(cola.response_url, { headers: cab });
     const d = await r.json().catch(() => ({}));
     const url = d && d.images && d.images[0] && d.images[0].url;
     if (!r.ok || !url) throw new Error(`fal ${r.status} ${JSON.stringify(d).slice(0, 300)}`);
