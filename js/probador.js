@@ -322,8 +322,14 @@ async function empezarFotos(dato) {
   }
   // Solo las prendas de la misma zona (camisas, vestidos o pantalones); las demás, al tocarlas
   const zona = prenda(actual).zona;
-  const orden = [actual, ...enFoto.filter((p) => p.zona === zona && p.id !== actual).map((p) => p.id)];
-  orden.forEach((id) => pedir(id, miRonda, t0));
+  // FASHN atiende las prendas casi de una en una: primero la elegida sola (así sale antes)
+  // y después las demás de la zona, una detrás de otra, para que estén listas al cambiar de percha.
+  const primera = actual;
+  await pedir(primera, miRonda, t0);
+  for (const p of enFoto.filter((x) => x.zona === zona && x.id !== primera)) {
+    if (miRonda !== ronda) return;
+    if (!resultados[p.id]) await pedir(p.id, miRonda);
+  }
 }
 
 function pintarMini() {
