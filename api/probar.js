@@ -95,6 +95,10 @@ export default async function handler(req, res) {
         num_samples: 1,
       }),
     });
+    if (envio.status === 401 || envio.status === 402 || envio.status === 403) {
+      console.error('probador foto: fal rechaza', envio.status);
+      return res.status(503).json({ error: 'fal-bloqueado', mensaje: 'El probador no está disponible en este momento. Vuelve a probar más tarde.' });
+    }
     const cola = await envio.json().catch(() => ({}));
     if (!envio.ok || !cola.status_url) throw new Error(`cola ${envio.status} ${JSON.stringify(cola).slice(0, 200)}`);
     let estado = '';

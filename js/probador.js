@@ -3,6 +3,7 @@
 // a la vez todas las prendas a /api/probar, así la primera tarda unos 10 s y las demás salen al momento.
 // Modo en vivo (extra, VIVO_ACTIVO en config.js): vídeo en directo con Lucy a través de fal.
 import { VIVO_ACTIVO, MODELO, SEGUNDOS_PRUEBA, ESPERA_MAXIMA, BARRA } from './config.js';
+import { cargarPostura, mirarVideo, mirarImagen, consejo } from './postura.js';
 
 let raiz, actual, alAnadir, buscarProducto;
 let camara = null; // MediaStream de la cámara
@@ -10,11 +11,20 @@ let fotoCliente = null; // dataURL de la foto del cliente (solo en memoria)
 let resultados = {}; // id de prenda -> { estado: 'cargando' | 'listo' | 'error', url, mensaje, t0 }
 let barraTimer = null;
 let ronda = 0; // para descartar respuestas de una foto anterior
+let fotoEncuadre = null; // 'entero', 'arriba', 'poco' o null si no se ha podido mirar
+let frontal = true; // cámara delantera (selfi) o trasera
+let automatico = true; // disparo automático cuando el cuerpo encaja
+let bucle = null;
+let okDesde = 0;
+let contando = null;
 
 const $ = (s) => raiz.querySelector(s);
 const prenda = (id) => BARRA.find((p) => p.id === id);
 const enFoto = BARRA.filter((p) => p.foto);
 const SEG_ESPERADOS = 11;
+// Qué encuadre necesita cada prenda: las camisas, de cintura para arriba; el resto, cuerpo entero
+const necesita = (id) => (prenda(id).zona === 'camisas' ? 'arriba' : 'entero');
+const TEXTO_NECESITA = { arriba: 'de la cintura para arriba', entero: 'de cuerpo entero, con los pies' };
 
 function articulo(p) {
   return /^(Top|Kimono|Vestido)/.test(p.corto) ? `el ${p.corto}` : `la ${p.corto}`;
@@ -33,10 +43,11 @@ function plantilla() {
       <div class="pr-aviso-texto">
         <p class="etiqueta">Probador con IA</p>
         <h2 id="pr-titulo">Pruébate <span data-nombre></span></h2>
+        <p class="pr-necesita">Para esta prenda necesitamos una foto <b data-necesita></b>.</p>
         <ul class="pr-consejos">
-          <li>Te haces una foto y te ves con la prenda puesta en unos segundos.</li>
-          <li>Con esa misma foto puedes probarte todas las prendas de la barra.</li>
-          <li>Ponte de frente y con buena luz. Para vestidos, pantalones y faldas, mejor de cuerpo entero.</li>
+          <li><b>Apoya el móvil</b> en una mesa o una estantería, a la altura del pecho, y aléjate: la cámara te avisa y dispara sola cuando entras en el encuadre.</li>
+          <li>También vale <b>una foto en el espejo</b> o una que te haga otra persona: súbela con "Subir una foto".</li>
+          <li>De frente, con buena luz y con ropa ajustada o fina, para que se vea bien tu figura.</li>
         </ul>
         <p class="pr-legal">Para ponerte la prenda, tu foto se envía a fal.ai y a FASHN, que generan la imagen.
           Nosotros no guardamos ni tu foto ni el resultado: se quedan en tu dispositivo.
@@ -53,14 +64,19 @@ function plantilla() {
     </section>
 
     <section class="pr-paso pr-camara" data-paso="camara">
-      <div class="pr-marco">
+      <div class="pr-marco pr-marco-camara">
         <video class="pr-local" muted playsinline autoplay></video>
-        <div class="pr-silueta" aria-hidden="true"></div>
+        <div class="pr-guia" data-guia aria-live="polite">Preparando la cámara…</div>
         <div class="pr-cuenta" data-cuenta aria-live="assertive"></div>
-        <p class="pr-prenda-actual">Ponte de frente, con los brazos un poco separados (de cuerpo entero para vestidos y pantalones)</p>
+        <p class="pr-prenda-actual" data-pide></p>
+      </div>
+      <div class="pr-opciones-camara">
+        <label class="pr-interruptor"><input type="checkbox" data-auto checked> Disparo automático</label>
+        <button class="enlace" type="button" data-girar>Usar la cámara trasera</button>
       </div>
       <div class="pr-acciones">
-        <button class="btn btn-lleno btn-grande" type="button" data-disparar>Hacer foto</button>
+        <button class="btn btn-lleno" type="button" data-disparar>Hacer foto</button>
+        <button class="btn btn-claro" type="button" data-temporizador>Foto en 10 s</button>
         <button class="btn btn-claro" type="button" data-volver-aviso>Atrás</button>
       </div>
     </section>
@@ -75,6 +91,7 @@ function plantilla() {
           <div class="pr-progreso" aria-hidden="true"><span data-progreso></span></div>
         </div>
         <button class="pr-antes" type="button" data-antes aria-label="Mantén pulsado para ver tu foto original">Antes</button>
+        <p class="pr-aviso-encuadre" data-aviso-encuadre hidden></p>
         <p class="pr-prenda-actual" data-actual></p>
       </div>
       <div class="pr-mini" role="listbox" aria-label="Cambiar de prenda" data-mini></div>
@@ -109,7 +126,7 @@ function paso(nombre) {
 async function abrirCamara() {
   try {
     camara = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 1280 } },
+      video: { facingMode: frontal ? 'user' : 'environment', width: { ideal: 1920 }, height: { ideal: 1920 } },
       audio: false,
     });
     return true;
@@ -119,27 +136,28 @@ async function abrirCamara() {
 }
 
 function cerrarCamara() {
+  pararBucle();
   if (camara) camara.getTracks().forEach((t) => t.stop());
   camara = null;
   raiz.querySelectorAll('video').forEach((v) => { v.srcObject = null; });
 }
 
-// Recorta en vertical 3:4 y reduce a 768x1024 como mucho. Devuelve un dataURL JPEG.
+// Foto entera, sin recortar (así no se pierden ni la cabeza ni los pies), con el lado largo a 1280 como mucho.
 function aFoto(fuente, ancho, alto, espejo) {
-  const objetivo = 3 / 4;
-  let sw = ancho;
-  let sh = alto;
-  if (ancho / alto > objetivo) sw = alto * objetivo; else sh = ancho / objetivo;
-  const sx = (ancho - sw) / 2;
-  const sy = (alto - sh) / 2;
-  const escala = Math.min(1, 1024 / sh);
+  const escala = Math.min(1, 1280 / Math.max(ancho, alto));
   const c = document.createElement('canvas');
-  c.width = Math.round(sw * escala);
-  c.height = Math.round(sh * escala);
+  c.width = Math.round(ancho * escala);
+  c.height = Math.round(alto * escala);
   const g = c.getContext('2d');
   if (espejo) { g.translate(c.width, 0); g.scale(-1, 1); }
-  g.drawImage(fuente, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  g.drawImage(fuente, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.86);
+}
+
+function guia(texto, ok) {
+  const el = $('[data-guia]');
+  el.textContent = texto;
+  el.classList.toggle('ok', !!ok);
 }
 
 async function irACamara() {
@@ -150,30 +168,82 @@ async function irACamara() {
     return;
   }
   paso('camara');
-  $('.pr-camara .pr-local').srcObject = camara;
+  const v = $('.pr-camara .pr-local');
+  v.srcObject = camara;
+  v.classList.toggle('sin-espejo', !frontal);
+  $('[data-girar]').textContent = frontal ? 'Usar la cámara trasera' : 'Usar la cámara delantera';
+  $('[data-pide]').textContent = `Necesitamos verte ${TEXTO_NECESITA[necesita(actual)]}`;
+  v.onloadedmetadata = () => {
+    $('.pr-marco-camara').style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
+  };
+  guia('Preparando la cámara…');
+  // El detector de postura se carga aparte: si tarda o falla, se puede hacer la foto a mano
+  cargarPostura().then((d) => {
+    if (!d) { guia('Colócate y pulsa "Hacer foto"'); return; }
+    arrancarBucle();
+  });
 }
 
-function disparar() {
-  const v = $('.pr-camara .pr-local');
-  const boton = $('[data-disparar]');
+function pararBucle() {
+  clearInterval(bucle);
+  bucle = null;
+  cancelarCuenta();
+}
+
+function arrancarBucle() {
+  pararBucle();
+  okDesde = 0;
+  bucle = setInterval(() => {
+    const v = $('.pr-camara .pr-local');
+    if (!camara || !v || !v.videoWidth) return;
+    const m = mirarVideo(v);
+    if (!m) return;
+    const c = consejo(m, necesita(actual));
+    if (contando && contando.auto && !c.ok) { cancelarCuenta(); }
+    if (!contando) guia(c.texto, c.ok);
+    if (c.ok) {
+      if (!okDesde) okDesde = Date.now();
+      if (automatico && !contando && Date.now() - okDesde > 700) cuentaAtras(3, true);
+    } else {
+      okDesde = 0;
+    }
+  }, 180);
+}
+
+function cancelarCuenta() {
+  if (!contando) return;
+  clearInterval(contando.t);
+  contando = null;
+  const cuenta = raiz && raiz.querySelector('[data-cuenta]');
+  if (cuenta) cuenta.classList.remove('visible');
+}
+
+function cuentaAtras(segundos, auto) {
+  if (contando) return;
   const cuenta = $('[data-cuenta]');
-  boton.disabled = true;
-  let n = 3;
+  let n = segundos;
   cuenta.textContent = n;
   cuenta.classList.add('visible');
-  const t = setInterval(() => {
+  contando = { auto, t: setInterval(() => {
     n -= 1;
     if (n > 0) { cuenta.textContent = n; return; }
-    clearInterval(t);
-    cuenta.classList.remove('visible');
-    const m = $('.pr-camara .pr-marco');
-    m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash');
-    // Se guarda como se ve en el espejo (volteada), que es como la persona se reconoce
-    const dato = aFoto(v, v.videoWidth, v.videoHeight, true);
-    cerrarCamara();
-    boton.disabled = false;
-    empezarFotos(dato);
-  }, 1000);
+    cancelarCuenta();
+    disparar();
+  }, 1000) };
+}
+
+async function disparar() {
+  const v = $('.pr-camara .pr-local');
+  if (!v.videoWidth) return;
+  const m = $('.pr-camara .pr-marco');
+  m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash');
+  // Con la cámara delantera se guarda como en un espejo, que es como la persona se reconoce
+  const dato = aFoto(v, v.videoWidth, v.videoHeight, frontal);
+  fotoEncuadre = null;
+  const r = mirarVideo(v);
+  if (r) fotoEncuadre = r.encuadre;
+  cerrarCamara();
+  empezarFotos(dato);
 }
 
 function subirFoto(e) {
@@ -181,9 +251,12 @@ function subirFoto(e) {
   e.target.value = '';
   if (!f) return;
   const img = new Image();
-  img.onload = () => {
-    empezarFotos(aFoto(img, img.naturalWidth, img.naturalHeight, false));
+  img.onload = async () => {
+    const dato = aFoto(img, img.naturalWidth, img.naturalHeight, false);
+    fotoEncuadre = null;
+    try { const r = await mirarImagen(img); if (r) fotoEncuadre = r.encuadre; } catch (er) { /* sin detector */ }
     URL.revokeObjectURL(img.src);
+    empezarFotos(dato);
   };
   img.onerror = () => { $('[data-error]').textContent = 'No hemos podido leer esa foto. Prueba con otra.'; };
   img.src = URL.createObjectURL(f);
@@ -223,6 +296,10 @@ async function empezarFotos(dato) {
   if (!prenda(actual).foto) actual = enFoto[0].id;
   paso('espejo');
   $('[data-base]').src = dato;
+  // El marco del espejo toma la forma de la foto, para que se vea entera
+  const im = new Image();
+  im.onload = () => { $('.pr-marco-foto').style.aspectRatio = `${im.naturalWidth} / ${im.naturalHeight}`; };
+  im.src = dato;
   const t0 = Date.now();
   resultados[actual] = { estado: 'cargando', t0 };
   pintarEspejo();
@@ -259,6 +336,11 @@ function pintarEspejo() {
   const r = resultados[actual] || { estado: 'cargando', t0: Date.now() };
   $('[data-actual]').textContent = `${prod.nombre}${p.color ? ' · ' + p.color : ''}`;
   $('[data-error-espejo]').textContent = '';
+  // Aviso si la foto no enseña lo que necesita esta prenda (por ejemplo, un vestido con una foto de medio cuerpo)
+  const aviso = $('[data-aviso-encuadre]');
+  const falta = fotoEncuadre && ((necesita(actual) === 'entero' && fotoEncuadre !== 'entero') || fotoEncuadre === 'poco');
+  aviso.hidden = !falta;
+  if (falta) aviso.textContent = `Para ver bien ${articulo(p)}, hazte una foto ${TEXTO_NECESITA[necesita(actual)]}. Pulsa "Repetir foto".`;
   const res = $('[data-resultado]');
   const carga = $('[data-cargando]');
   clearInterval(barraTimer);
@@ -399,6 +481,7 @@ export function abrirProbador(id) {
   actual = id || BARRA[0].id;
   const p = prenda(actual);
   $('[data-nombre]').textContent = articulo(p);
+  $('[data-necesita]').textContent = TEXTO_NECESITA[necesita(actual)];
   $('[data-foto]').src = p.percha;
   $('[data-error]').textContent = p.foto ? '' : '';
   if (!p.foto) $('[data-error]').textContent = `${articulo(p).replace(/^./, (c) => c.toUpperCase())} todavía no se puede probar en foto. Te enseñaremos el resto de prendas de la barra.`;
@@ -433,7 +516,10 @@ export function iniciarProbador(opciones) {
   $('[data-acepto]').addEventListener('change', (e) => activarBotones(e.target.checked));
   $('[data-camara]').addEventListener('click', irACamara);
   $('[data-subir]').addEventListener('change', subirFoto);
-  $('[data-disparar]').addEventListener('click', disparar);
+  $('[data-disparar]').addEventListener('click', () => { cancelarCuenta(); cuentaAtras(3, false); });
+  $('[data-temporizador]').addEventListener('click', () => { cancelarCuenta(); cuentaAtras(10, false); });
+  $('[data-auto]').addEventListener('change', (e) => { automatico = e.target.checked; if (!automatico) cancelarCuenta(); });
+  $('[data-girar]').addEventListener('click', async () => { frontal = !frontal; cerrarCamara(); await irACamara(); });
   $('[data-volver-aviso]').addEventListener('click', () => { cerrarCamara(); paso('aviso'); });
   $('.pr-espejo [data-mini]').addEventListener('click', (e) => {
     const b = e.target.closest('button');

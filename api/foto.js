@@ -40,6 +40,11 @@ export default async function handler(req, res) {
   try {
     let r = await iniciar(cab, true);
     if (!r.ok) r = await iniciar(cab, false);
+    if (r.status === 401 || r.status === 402 || r.status === 403) {
+      // Sin saldo o sin permiso en fal: no depende del cliente, no tiene sentido que lo repita
+      console.error('probador subir foto: fal rechaza', r.status);
+      return res.status(503).json({ error: 'fal-bloqueado', mensaje: 'El probador no está disponible en este momento. Vuelve a probar más tarde.' });
+    }
     if (!r.ok) throw new Error(`initiate ${r.status}`);
     const { upload_url: subir, file_url: url } = await r.json();
     const p = await fetch(subir, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: Buffer.from(m[1], 'base64') });

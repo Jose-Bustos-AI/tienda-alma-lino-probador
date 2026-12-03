@@ -318,7 +318,6 @@ h1 em, h2 em { font-style: italic; color: var(--terracota); }
 .pr-camara, .pr-espejo, .pr-vivo { flex-direction: column; align-items: center; gap: 14px; }
 .pr-marco-foto { aspect-ratio: 3 / 4; }
 .pr-camara .pr-marco { aspect-ratio: 3 / 4; }
-.pr-silueta { position: absolute; left: 50%; top: 14%; width: 56%; height: 80%; transform: translateX(-50%); border: 2px dashed rgba(243, 237, 228, .55); border-radius: 46% 46% 12% 12% / 22% 22% 8% 8%; pointer-events: none; }
 .pr-cuenta { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--serif); font-size: 7rem; color: #fff; text-shadow: 0 4px 30px rgba(0, 0, 0, .5); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .pr-cuenta.visible { opacity: 1; }
 .pr-camara .pr-local { filter: none; }
@@ -341,8 +340,29 @@ h1 em, h2 em { font-style: italic; color: var(--terracota); }
 .pr-mini button[data-estado="error"] .pr-mini-estado { display: block; background: #c0563d; }
 @keyframes gira { to { transform: rotate(360deg); } }
 @media (max-width: 900px) {
-  .pr-marco-foto, .pr-camara .pr-marco { width: min(88vw, 56svh * .75); height: auto; }
   .pr-cuenta { font-size: 5rem; }
+}
+
+
+/* ---------- Guía para la foto ---------- */
+.pr-dentro { grid-template-columns: minmax(0, 1fr); }
+.pr-paso { min-width: 0; }
+.pr-mini { min-width: 0; width: min(100%, 720px); }
+.pr-necesita { margin: 0 0 .8rem; color: #f0d9c5; }
+.pr-necesita b { color: #fff; }
+.pr-marco-camara { aspect-ratio: 3 / 4; }
+.pr-local.sin-espejo { transform: none; }
+.pr-guia { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); max-width: 86%; text-align: center; background: rgba(28, 22, 18, .78); color: #fff; padding: .6em 1.1em; border-radius: 999px; font-size: 15px; font-weight: 600; transition: background .3s; z-index: 2; }
+.pr-guia.ok { background: rgba(110, 140, 100, .92); }
+.pr-opciones-camara { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; justify-content: center; font-size: 14px; }
+.pr-opciones-camara .enlace { color: #e9b48f; }
+.pr-interruptor { display: flex; gap: .5em; align-items: center; cursor: pointer; }
+.pr-interruptor input { width: 18px; height: 18px; accent-color: var(--teja); }
+.pr-aviso-encuadre { position: absolute; left: 6%; right: 6%; bottom: 16%; margin: 0; background: rgba(192, 86, 61, .92); color: #fff; padding: .6em .9em; border-radius: 10px; font-size: 14px; text-align: center; z-index: 3; }
+@media (max-width: 900px) {
+  .pr-marco-camara, .pr-marco-foto { height: 56svh; width: auto; max-width: 94vw; }
+  .pr-guia { font-size: 14px; top: 14%; }
+  .pr-camara .pr-acciones .btn { padding: .7em 1.1em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
