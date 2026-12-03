@@ -142,9 +142,9 @@ function cerrarCamara() {
   raiz.querySelectorAll('video').forEach((v) => { v.srcObject = null; });
 }
 
-// Foto entera, sin recortar (así no se pierden ni la cabeza ni los pies), con el lado largo a 1280 como mucho.
+// Foto entera, sin recortar (así no se pierden ni la cabeza ni los pies), con el lado largo a 1024 como mucho.
 function aFoto(fuente, ancho, alto, espejo) {
-  const escala = Math.min(1, 1280 / Math.max(ancho, alto));
+  const escala = Math.min(1, 1024 / Math.max(ancho, alto));
   const c = document.createElement('canvas');
   c.width = Math.round(ancho * escala);
   c.height = Math.round(alto * escala);
@@ -254,9 +254,13 @@ function subirFoto(e) {
   img.onload = async () => {
     const dato = aFoto(img, img.naturalWidth, img.naturalHeight, false);
     fotoEncuadre = null;
-    try { const r = await mirarImagen(img); if (r) fotoEncuadre = r.encuadre; } catch (er) { /* sin detector */ }
-    URL.revokeObjectURL(img.src);
+    // Se empieza ya; la postura se mira a la vez y, si falta cuerpo para la prenda, se avisa después
     empezarFotos(dato);
+    try {
+      const r = await mirarImagen(img);
+      if (r) { fotoEncuadre = r.encuadre; pintarEspejo(); }
+    } catch (er) { /* sin detector */ }
+    URL.revokeObjectURL(img.src);
   };
   img.onerror = () => { $('[data-error]').textContent = 'No hemos podido leer esa foto. Prueba con otra.'; };
   img.src = URL.createObjectURL(f);
@@ -327,6 +331,10 @@ function pintarMini() {
     const r = resultados[b.dataset.id];
     b.dataset.estado = r ? r.estado : '';
     b.setAttribute('aria-selected', String(b.dataset.id === actual));
+    if (b.dataset.id === actual) {
+      const fila = b.parentElement;
+      fila.scrollTo({ left: b.offsetLeft - fila.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' });
+    }
   });
 }
 
